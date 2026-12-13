@@ -38,7 +38,16 @@ let S={pts:[],crs:'3011',own:'',h:'RH 2000',by:'VITALITET',col:{},lim:{}},base=[
 const map=L.map('map',{maxZoom:22}).setView([62,16],5);
 const tile=u=>L.tileLayer(u,{maxZoom:22,maxNativeZoom:19,crossOrigin:true,attribution:'© OpenStreetMap / Esri'});
 const osm=tile('https://tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
-L.control.layers({'Karta':osm,'Flygfoto':tile('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'),'Tom':L.layerGroup()}).addTo(map);
+L.control.layers({'Karta':osm,'Flygfoto':tile('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'),'Tom':L.layerGroup(),'Lantmäteriet ortofoto':lmLayer()}).addTo(map);
+function lmLayer(){let asked=false;
+ const T=L.TileLayer.WMS.extend({createTile(c,done){const img=document.createElement('img');
+  let login=localStorage.getItem('lm');
+  if(!login&&!asked){asked=true;const u=prompt('Lantmäteriet, användarnamn:'),pw=u&&prompt('Lösenord:');if(pw){login=btoa(String.fromCharCode(...new TextEncoder().encode(u+':'+pw)));localStorage.setItem('lm',login)}}
+  fetch(this.getTileUrl(c),{headers:login?{Authorization:'Basic '+login}:{}}).then(r=>{
+   if(r.status==401||r.status==403){localStorage.removeItem('lm');if(!this.warned){this.warned=true;alert('Lantmäteriet nekade inloggningen ('+r.status+'). Ladda om appen och försök igen.')}}
+   if(!r.ok||!(r.headers.get('content-type')||'').startsWith('image'))throw Error(r.status);return r.blob()})
+  .then(b=>{img.onload=()=>{URL.revokeObjectURL(img.src);done(null,img)};img.src=URL.createObjectURL(b)}).catch(e=>done(e,img));return img}});
+ return new T('https://maps.lantmateriet.se/ortofoto/wms/v1.3',{layers:'Ortofoto_0.5,Ortofoto_0.4,Ortofoto_0.25,Ortofoto_0.16',format:'image/png',version:'1.1.1',maxZoom:22,attribution:'© Lantmäteriet'})}
 const marks=L.layerGroup().addTo(map),bases=L.layerGroup().addTo(map);
 const def=()=>S.crs=='own'?S.own:CRS[S.crs][1];
 const toXY=p=>proj4(def(),[p.lon,p.lat]),toLL=(x,y)=>{const[a,b]=proj4(def(),'WGS84',[x,y]);return L.latLng(b,a)};
